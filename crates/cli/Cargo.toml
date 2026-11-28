@@ -1,0 +1,25 @@
+[package]
+name = "nimbus"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Sync your iCloud Photo Library into Omarchy (Arch + Hyprland)"
+
+[[bin]]
+name = "nimbus"
+path = "src/main.rs"
+
+[dependencies]
+tokio = { workspace = true }
+reqwest = { workspace = true }
+clap = { workspace = true }
+anyhow = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+dirs = { workspace = true }
+rpassword = { workspace = true }
+futures-util = { workspace = true }
+nimbus-auth = { path = "../auth" }
+nimbus-photos = { path = "../photos" }
+nimbus-download = { path = "../download" }
+nimbus-drive = { path = "../drive" }

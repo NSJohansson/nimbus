@@ -1,0 +1,28 @@
+[workspace]
+resolver = "2"
+members = ["crates/auth", "crates/photos", "crates/download", "crates/drive", "crates/cli"]
+
+[workspace.package]
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+tokio = { version = "1", features = ["full"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json", "stream", "cookies"] }
+clap = { version = "4", features = ["derive", "env"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+sha2 = "0.10"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+anyhow = "1"
+thiserror = "2"
+base64 = "0.22"
+rand = "0.8"
+num-bigint = "0.4"
+pbkdf2 = "0.12"
+chrono = { version = "0.4", features = ["serde"] }
+dirs = "5"
+rpassword = "7"
+futures-util = "0.3"

@@ -1,0 +1,12 @@
+[Unit]
+Description=Sync iCloud Photo Library into ~/Pictures/iCloud and ~/Videos/iCloud
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Set your Apple ID here (or via `systemctl --user edit` drop-in) so the
+# timer can run unattended; the session token is reused from the state dir.
+Environment=ICLOUD_APPLE_ID=you@icloud.com
+# The wrapper records last-run.json (status, time, error) for the bar widget.
+ExecStart=%h/.local/bin/nimbus-run

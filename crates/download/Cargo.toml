@@ -1,0 +1,22 @@
+[package]
+name = "nimbus-download"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Concurrent downloads, checksum verification, retries and sync state DB"
+
+[dependencies]
+tokio = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+anyhow = { workspace = true }
+thiserror = { workspace = true }
+rusqlite = { workspace = true }
+base64 = { workspace = true }
+tracing = { workspace = true }
+chrono = { workspace = true }
+dirs = { workspace = true }
+nimbus-photos = { path = "../photos" }
+nimbus-auth = { path = "../auth" }
+rand = { workspace = true }
+futures-util = { workspace = true }
