@@ -1,9 +1,10 @@
 # nimbus
 
-A Rust CLI/daemon that syncs your iCloud Photo Library into Omarchy (Arch + Hyprland).
+A Rust CLI/daemon that syncs your iCloud content into Omarchy (Arch + Hyprland).
 
 - Photos → `~/Pictures/iCloud/YYYY/MM/`
 - Videos (+ Live Photo `.MOV` sidecars) → `~/Videos/iCloud/YYYY/MM/`
+- Documents (iCloud Drive) → `~/Documents/iCloud/<folder>/`
 - Incremental, resumable, idempotent runs suitable for a systemd timer
 - Session reuse so you don't re-authenticate every run
 
@@ -23,6 +24,7 @@ crates/
 ├── auth/       # SRP-6a login, 2FA, session persistence (~/.local/state/nimbus/session.json, 0600)
 ├── photos/     # CloudKit photo DB queries, paging, CPLAsset/CPLMaster parsing
 ├── download/   # concurrent downloads, checksum verify, retries, SQLite sync state
+├── drive/      # iCloud Drive listing + downloads (drivews/docws)
 └── cli/        # clap CLI: sync / list / auth login / status
 systemd/        # user service + timer (oneshot every 3h)
 ```
