@@ -383,7 +383,10 @@ impl PhotosClient {
                 if r.get("deleted").and_then(|d| d.as_bool()).unwrap_or(false) {
                     continue;
                 }
-                if r["recordType"].as_str() != Some("CPLAsset") {
+                // Keep both CPLAsset and CPLMaster: pairing happens in the
+                // caller via masterRef, and dropping masters here would make
+                // every changed asset unparseable (new uploads silently lost).
+                if !matches!(r["recordType"].as_str(), Some("CPLAsset") | Some("CPLMaster")) {
                     continue;
                 }
                 if let Ok(rec) = serde_json::from_value::<records::CkRecord>(r.clone()) {
@@ -520,8 +523,10 @@ mod tests {
         }))
         .await;
         let (recs, token) = client(base).changes_since(Some("tok-old")).await.unwrap();
-        assert_eq!(recs.len(), 1);
-        assert_eq!(recs[0].record_name, "a");
+        // CPLAsset + CPLMaster both kept so the caller can pair them.
+        assert_eq!(recs.len(), 2);
+        assert!(recs.iter().any(|r| r.record_name == "a" && r.record_type == "CPLAsset"));
+        assert!(recs.iter().any(|r| r.record_name == "m" && r.record_type == "CPLMaster"));
         assert_eq!(token.as_deref(), Some("tok-new"));
     }
 
