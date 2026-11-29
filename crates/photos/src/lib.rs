@@ -83,6 +83,46 @@ pub struct PhotosClient {
     cookie_header: Option<String>,
 }
 
+/// Shared response check: maps 421/401 to SessionExpired, other non-2xx and
+/// CloudKit serverErrorCode to QueryFailed/BadContinuation.
+fn ensure_ok_status(status: reqwest::StatusCode, json: &serde_json::Value) -> Result<()> {
+    // CloudKit reports an expired sync token as 4xx + serverErrorCode, so the
+    // TOKEN check must come before the generic status mapping.
+    if let Some(err) = json.get("serverErrorCode").and_then(|e| e.as_str()) {
+        if err.contains("TOKEN") {
+            return Err(PhotosError::BadContinuation.into());
+        }
+    }
+    if !status.is_success() {
+        if status.as_u16() == 421 || status.as_u16() == 401 {
+            return Err(PhotosError::SessionExpired(status.as_u16()).into());
+        }
+        if let Some(err) = json.get("serverErrorCode").and_then(|e| e.as_str()) {
+            return Err(PhotosError::QueryFailed(err.to_string()).into());
+        }
+        return Err(PhotosError::QueryFailed(format!("HTTP {status}")).into());
+    }
+    if let Some(err) = json.get("serverErrorCode").and_then(|e| e.as_str()) {
+        return Err(PhotosError::QueryFailed(err.to_string()).into());
+    }
+    Ok(())
+}
+
+const MAX_PAGES: u32 = 10_000;
+
+/// Advance a paging loop: returns true when done. Bails on a repeated token
+/// (no-progress guard against an infinite loop).
+fn advance(token: &mut Option<String>, more: bool, next: Option<String>) -> Result<bool> {
+    match (more, next) {
+        (true, Some(t)) if Some(&t) != token.as_ref() => {
+            *token = Some(t);
+            Ok(false)
+        }
+        (true, Some(_)) => bail!("server repeated the same paging token; aborting"),
+        _ => Ok(true),
+    }
+}
+
 impl PhotosClient {
     pub fn new(http: reqwest::Client, ck_base: String) -> Self {
         let ck_base = if ck_base.starts_with("http://") || ck_base.starts_with("https://") {
@@ -128,7 +168,9 @@ impl PhotosClient {
             .json(&serde_json::json!({}))
             .send()
             .await?;
+        let status = resp.status();
         let json: serde_json::Value = resp.json().await.unwrap_or(serde_json::Value::Null);
+        ensure_ok_status(status, &json)?;
         let zones = json["zones"].as_array().cloned().unwrap_or_default();
         for z in zones {
             if z["deleted"].as_bool() == Some(true) {
@@ -183,7 +225,9 @@ impl PhotosClient {
             .json(&body)
             .send()
             .await?;
+        let status = resp.status();
         let json: serde_json::Value = resp.json().await.unwrap_or(serde_json::Value::Null);
+        ensure_ok_status(status, &json)?;
         json["records"][0]["fields"]["itemCount"]["value"]
             .as_u64()
             .context("count_assets: no itemCount in response")
@@ -230,15 +274,7 @@ impl PhotosClient {
             .await?;
         let status = resp.status();
         let json: serde_json::Value = resp.json().await.unwrap_or(serde_json::Value::Null);
-        if !status.is_success() {
-            if status.as_u16() == 421 || status.as_u16() == 401 {
-                return Err(PhotosError::SessionExpired(status.as_u16()).into());
-            }
-            return Err(PhotosError::QueryFailed(format!("HTTP {status}: {json}")).into());
-        }
-        if let Some(err) = json.get("serverErrorCode") {
-            return Err(PhotosError::QueryFailed(format!("{err}")).into());
-        }
+        ensure_ok_status(status, &json)?;
         let records = serde_json::from_value(
             json.get("records").cloned().unwrap_or(serde_json::Value::Array(vec![])),
         )
@@ -362,20 +398,7 @@ impl PhotosClient {
             .await?;
         let status = resp.status();
         let json: serde_json::Value = resp.json().await.unwrap_or(serde_json::Value::Null);
-        if let Some(err) = json.get("serverErrorCode").and_then(|e| e.as_str()) {
-            // An expired/invalid sync token means "re-baseline": report it
-            // so the caller can fall back to a full listing.
-            if err.contains("TOKEN") {
-                return Err(PhotosError::BadContinuation.into());
-            }
-            return Err(PhotosError::QueryFailed(err.to_string()).into());
-        }
-        if !status.is_success() {
-            if status.as_u16() == 421 || status.as_u16() == 401 {
-                return Err(PhotosError::SessionExpired(status.as_u16()).into());
-            }
-            return Err(PhotosError::QueryFailed(format!("HTTP {status}: {json}")).into());
-        }
+        ensure_ok_status(status, &json)?;
         let mut out = Vec::new();
         if let Some(recs) = json["records"].as_array() {
             for r in recs {
@@ -401,13 +424,16 @@ impl PhotosClient {
 
     pub async fn bootstrap_cursor(&self) -> Result<Option<String>> {
         let mut token: Option<String> = None;
+        let mut pages = 0u32;
         loop {
+            pages += 1;
+            if pages > MAX_PAGES {
+                bail!("changes feed exceeded {MAX_PAGES} pages; aborting");
+            }
             let (recs, more, next) = self.changes_page(token.as_deref()).await?;
             tracing::debug!(records = recs.len(), more, "bootstrap changes page");
-            match (more, next.clone()) {
-                (true, Some(t)) if Some(&t) != token.as_ref() => token = Some(t),
-                (true, Some(_)) => bail!("changes feed repeated the same sync token; aborting"),
-                _ => return Ok(next.or(token)),
+            if advance(&mut token, more, next.clone())? {
+                return Ok(next.or(token));
             }
         }
     }
@@ -418,14 +444,17 @@ impl PhotosClient {
     ) -> Result<(Vec<records::CkRecord>, Option<String>)> {
         let mut out = Vec::new();
         let mut token = cursor.map(|s| s.to_string());
+        let mut pages = 0u32;
         loop {
+            pages += 1;
+            if pages > MAX_PAGES {
+                bail!("changes feed exceeded {MAX_PAGES} pages; aborting");
+            }
             let (recs, more, next) = self.changes_page(token.as_deref()).await?;
             out.extend(recs);
             tracing::debug!(records = out.len(), more, "changes page");
-            match (more, next.clone()) {
-                (true, Some(t)) if Some(&t) != token.as_ref() => token = Some(t),
-                (true, Some(_)) => bail!("changes feed repeated the same sync token; aborting"),
-                _ => return Ok((out, next)),
+            if advance(&mut token, more, next.clone())? {
+                return Ok((out, next));
             }
         }
     }

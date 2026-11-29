@@ -167,7 +167,8 @@ impl DriveClient {
             )))
             .query(&query)
             .send()
-            .await?;
+            .await
+            .context("resolving download URL")?;
         let status = resp.status();
         let json: serde_json::Value = resp.json().await.unwrap_or(serde_json::Value::Null);
         if !status.is_success() {

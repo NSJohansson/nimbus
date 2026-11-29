@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # Wrapper for the systemd timer: run the sync, then record the outcome in
 # last-run.json so the Omarchy bar widget can show status / last error.
 set -u
@@ -8,6 +9,12 @@ umask 077
 STATE_DIR="$HOME/.local/state/nimbus"
 mkdir -p "$STATE_DIR"
 LOG="$STATE_DIR/last-run.log"
+
+# keep the log bounded (it may contain signed URLs — it stays 0600 via umask)
+if [ -f "$LOG" ] && [ "$(stat -c%s "$LOG")" -gt 200000 ]; then
+  tmp=$(mktemp)
+  tail -c 200000 "$LOG" > "$tmp" && mv "$tmp" "$LOG"
+fi
 
 start=$(date -Iseconds)
 if "$HOME/.local/bin/nimbus" sync >>"$LOG" 2>&1; then

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -5,12 +6,13 @@ import qs.Commons
 import qs.Ui
 
 // Nimbus (iCloud sync) status for the Omarchy bar.
-// Icon state comes from ~/.local/state/icloud-sync/last-run.json (written by
+// Icon state comes from ~/.local/state/nimbus/last-run.json (written by
 // nimbus-run via the systemd timer); click opens a panel with
 // details and a "Sync now" action, styled like the built-in network/agents
 // panels (hero row + section + rows).
 Panel {
   id: root
+  property string home: Quickshell.env("HOME")
   moduleName: "io.github.NSJohansson.nimbus"
   ipcTarget: "io.github.NSJohansson.nimbus"
   manageIpc: false
@@ -40,7 +42,7 @@ Panel {
 
   Process {
     id: statusProc
-    command: ["/home/nkj/.local/bin/nimbus-status"]
+    command: [Quickshell.env("HOME") + "/.local/bin/nimbus-status"]
     stdout: StdioCollector {
       onStreamFinished: {
         try {
@@ -307,19 +309,19 @@ Panel {
             text: "Photos"
             bordered: true
             foreground: root.bar.foreground
-            onClicked: { Quickshell.execDetached(["xdg-open", "/home/nkj/Pictures/iCloud"]); root.close() }
+            onClicked: { Quickshell.execDetached(["xdg-open", home + "/Pictures/iCloud"]); root.close() }
           }
           Button {
             text: "Videos"
             bordered: true
             foreground: root.bar.foreground
-            onClicked: { Quickshell.execDetached(["xdg-open", "/home/nkj/Videos/iCloud"]); root.close() }
+            onClicked: { Quickshell.execDetached(["xdg-open", home + "/Videos/iCloud"]); root.close() }
           }
           Button {
             text: "Documents"
             bordered: true
             foreground: root.bar.foreground
-            onClicked: { Quickshell.execDetached(["xdg-open", "/home/nkj/Documents/iCloud"]); root.close() }
+            onClicked: { Quickshell.execDetached(["xdg-open", home + "/Documents/iCloud"]); root.close() }
           }
         }
       }

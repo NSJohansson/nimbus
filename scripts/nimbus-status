@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: MIT
 # Print iCloud sync status as one JSON line for the Omarchy bar widget.
 set -u
 STATE_DIR="$HOME/.local/state/nimbus"

@@ -71,7 +71,7 @@ impl SyncDb {
         let mut stmt = self.conn.prepare(
             "SELECT path FROM synced WHERE record_name = ?1
              UNION ALL
-             SELECT path FROM synced WHERE filename = ?2 AND size = ?3 AND hash = ?4",
+             SELECT path FROM synced WHERE filename = ?2 AND size = ?3 AND hash = ?4 AND hash != ''",
         )?;
         let mut rows = stmt.query(params![asset.record_name, asset.filename, size, asset.checksum])?;
         while let Some(row) = rows.next()? {
@@ -149,6 +149,9 @@ impl SyncDb {
     /// Count synced files whose extension matches `exts` (comma-separated, no dot).
     pub fn count_ext(&self, exts: &str) -> Result<i64> {
         let parts: Vec<&str> = exts.split(',').map(|e| e.trim()).filter(|e| !e.is_empty()).collect();
+        if parts.is_empty() {
+            return Ok(0);
+        }
         let pat = parts.iter().map(|_| "lower(filename) like ?").collect::<Vec<_>>().join(" OR ");
         let params: Vec<String> = parts.iter().map(|e| format!("%.{e}")).collect();
         Ok(self

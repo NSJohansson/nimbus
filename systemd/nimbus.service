@@ -5,6 +5,10 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=%h/.local/state/nimbus %h/.local/bin %h/Pictures %h/Videos %h/Documents
 # Set your Apple ID here (or via `systemctl --user edit` drop-in) so the
 # timer can run unattended; the session token is reused from the state dir.
 Environment=ICLOUD_APPLE_ID=you@icloud.com

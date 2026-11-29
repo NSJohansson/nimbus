@@ -107,7 +107,8 @@ impl Downloader {
         let dir = self.paths.date_dir(is_video, &date);
         tokio::fs::create_dir_all(&dir).await?;
         let dest = safe_join(&dir, &asset.filename)?;
-        self.fetch_to(asset, &dest).await
+        let dest = unique_dest(dest).await;
+        self.fetch_to(asset, &dest, false).await
     }
 
     /// Download an asset to an explicit destination (used for Drive
@@ -123,7 +124,8 @@ impl Downloader {
         let _permit = self.sem.acquire().await.map_err(|e| anyhow::anyhow!(e))?;
         tokio::fs::create_dir_all(dest_dir).await?;
         let dest = safe_join(dest_dir, &asset.filename)?;
-        self.fetch_to(asset, &dest).await
+        let dest = unique_dest(dest).await;
+        self.fetch_to(asset, &dest, true).await
     }
 
     /// Shared download core: zero-byte shortcut, retry loop, size verify,
@@ -132,10 +134,13 @@ impl Downloader {
         &self,
         asset: &nimbus_photos::records::Asset,
         dest: &Path,
+        allow_zero_byte: bool,
     ) -> Result<PathBuf> {
         // Zero-byte files (e.g. iCloud Drive placeholders) have no content object
-        // on cvws — the signed URL 400s — so just create them empty.
-        if asset.size == 0 {
+        // on cvws — the signed URL 400s — so just create them empty. Only for
+        // explicitly-sized records: a photo/sidecar with size 0 means "unknown",
+        // and must still be downloaded.
+        if allow_zero_byte && asset.size == 0 {
             tokio::fs::write(dest, b"").await?;
             self.db
                 .mark_synced(&asset.record_name, asset, dest, &asset.checksum)?;
@@ -215,7 +220,7 @@ impl Downloader {
             .header("Accept", "*/*")
             .send()
             .await
-            .context("sending GET request")?;
+            .context("sending download request")?;
         let status = resp.status();
         if !status.is_success() {
             // 4xx other than 408/429 is permanent — don't waste retries.
@@ -259,7 +264,7 @@ impl Downloader {
         use futures_util::StreamExt as _;
         let mut written = 0u64;
         while let Some(chunk) = stream.next().await {
-            let chunk = chunk?;
+            let chunk = chunk.context("reading download body")?;
             written += chunk.len() as u64;
             file.write_all(&chunk).await?;
         }
@@ -267,6 +272,58 @@ impl Downloader {
         drop(file);
         Ok((tmp, written))
     }
+}
+
+/// If `dest` already exists (a different record sanitized to the same name),
+/// pick `name_2.ext`, `name_3.ext`, … so we never clobber another file.
+async fn unique_dest(dest: PathBuf) -> PathBuf {
+    if !dest.exists() {
+        return dest;
+    }
+    let stem = dest.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let ext = dest.extension().map(|e| e.to_string_lossy().into_owned());
+    for i in 2..1000u32 {
+        let name = match &ext {
+            Some(e) => format!("{}_{}.{}", stem, i, e),
+            None => format!("{}_{}", stem, i),
+        };
+        let cand = dest.with_file_name(name);
+        if !cand.exists() {
+            return cand;
+        }
+    }
+    dest
+}
+
+/// Remove leftover `*.part` temp files older than 24h under the library roots.
+pub async fn sweep_stale_parts(paths: &LibraryPaths) {
+    for root in [&paths.photos, &paths.videos, &paths.documents] {
+        sweep_dir(root, std::time::Duration::from_secs(24 * 3600)).await;
+    }
+}
+
+fn sweep_dir<'a>(root: &'a Path, max_age: std::time::Duration) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
+    Box::pin(async move {
+        let mut stack = vec![root.to_path_buf()];
+        while let Some(dir) = stack.pop() {
+            let Ok(rd) = tokio::fs::read_dir(&dir).await else { continue };
+            let mut entries = rd;
+            while let Ok(Some(e)) = entries.next_entry().await {
+                let path = e.path();
+                if e.file_type().await.map(|t| t.is_dir()).unwrap_or(false) {
+                    stack.push(path);
+                } else if path.extension().map(|x| x == "part").unwrap_or(false) {
+                    if let Ok(meta) = e.metadata().await {
+                        if let Ok(modified) = meta.modified() {
+                            if modified.elapsed().unwrap_or_default() > max_age {
+                                let _ = tokio::fs::remove_file(&path).await;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    })
 }
 
 /// Join `name` onto `dir` after sanitizing, and verify the result stays under

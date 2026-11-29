@@ -276,6 +276,7 @@ async fn main() -> Result<()> {
             }
             let http = http_client(std::time::Duration::from_secs(300))?;
             let paths = nimbus_download::LibraryPaths::new()?;
+            nimbus_download::sweep_stale_parts(&paths).await;
             let dl = std::sync::Arc::new(nimbus_download::Downloader::new(http.clone(), db, paths.clone()));
             // Download with bounded concurrency (the Downloader's semaphore).
             use futures_util::StreamExt as _;
@@ -463,7 +464,12 @@ async fn fetch_records(
             let start = total.saturating_sub(n as u64);
             let mut out = Vec::new();
             let mut cont: Option<String> = None;
+            let mut pages = 0u32;
             loop {
+                pages += 1;
+                if pages > 10_000 {
+                    anyhow::bail!("query exceeded 10000 pages; aborting");
+                }
                 let page = client.query_assets_from(start, cont.as_deref()).await?;
                 out.extend(page.records);
                 match page.continuation {

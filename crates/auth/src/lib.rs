@@ -174,6 +174,16 @@ pub fn load_session() -> Result<Option<Session>> {
     if !path.exists() {
         return Ok(None);
     }
+    // If a pre-existing session file is group/world-readable, tighten it now.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        if let Ok(meta) = std::fs::metadata(&path) {
+            if meta.permissions().mode() & 0o077 != 0 {
+                let _ = set_owner_only(&path);
+            }
+        }
+    }
     let raw = std::fs::read_to_string(&path)
         .map_err(|e| AuthError::BadSessionStore(e.to_string()))?;
     let session: Session =
