@@ -126,19 +126,18 @@ re-downloads it; delete the whole state dir to start over (requires re-login).
 ## Uninstall
 
 ```sh
+./scripts/uninstall.sh                # remove nimbus, keep synced media
+./scripts/uninstall.sh --purge-media  # also delete ~/Pictures/iCloud, ~/Videos/iCloud, ~/Documents/iCloud
+```
+
+The script stops/disables the timer, removes the systemd units, the bar
+widget, the binaries/helpers and the state dir (`~/.local/state/nimbus`,
+including the stored session). Manual equivalent:
+
+```sh
 systemctl --user disable --now nimbus.timer
 rm ~/.config/systemd/user/nimbus.{service,timer}
 rm -rf ~/.config/omarchy/plugins/io.github.NSJohansson.nimbus   # widget
 rm ~/.local/bin/nimbus ~/.local/bin/nimbus-run ~/.local/bin/nimbus-status
 rm -rf ~/.local/state/nimbus                                     # session + state
-# synced media under ~/Pictures/iCloud, ~/Videos/iCloud, ~/Documents/iCloud
-# is left in place — delete manually if you want it gone
 ```
-
-## Pitfalls
-
-- Apple changes these private endpoints without notice — protocol details are
-  pinned behind the `nimbus-photos` crate API; add a version probe.
-- Advanced Data Protection blocks web access entirely.
-- iCloud China uses `icloud.com.cn` endpoints.
-- Rate limiting caps concurrency at the IP level (default 6 parallel).
