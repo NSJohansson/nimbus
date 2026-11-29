@@ -1,0 +1,23 @@
+{
+  "$schema": "https://raw.githubusercontent.com/omarchy/omarchy/main/schemas/plugin.json",
+  "schemaVersion": 1,
+  "id": "io.github.NSJohansson.nimbus",
+  "name": "Nimbus",
+  "version": "1.0.0",
+  "author": "nkj",
+  "license": "MIT",
+  "description": "Bar widget for the nimbus CLI: shows iCloud Photos/Videos/Drive sync status and lets you trigger a sync.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Widget.qml"
+  },
+  "barWidget": {
+    "displayName": "Nimbus",
+    "description": "Nimbus (iCloud) sync status: icon shows state, click for last/next sync, errors, synced counts, and a sync-now button.",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}
