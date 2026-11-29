@@ -2,7 +2,7 @@
 //! iCloud Drive via the drivews/docws web services (pyiCloud flow):
 //! - list folder:  POST {drivews}/retrieveItemDetailsInFolders  [{"drivewsid": ...}]
 //! - download:     GET  {docws}/ws/com.apple.CloudDocs/download/by_id?document_id=<id>
-//!                 → {"data_token": {"url": ...}} → GET that URL for the bytes
+//!   returns {"data_token": {"url": ...}} — GET that URL for the bytes
 
 use anyhow::{Context, Result};
 use serde::Deserialize;

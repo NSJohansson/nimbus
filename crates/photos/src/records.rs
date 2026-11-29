@@ -74,8 +74,7 @@ fn file_payload(master: &CkRecord, size: AssetSize) -> Option<&serde_json::Value
 }
 
 fn ms_timestamp(v: &serde_json::Value) -> Option<chrono::DateTime<chrono::Utc>> {
-    v.as_i64()
-        .and_then(|ms| chrono::DateTime::from_timestamp_millis(ms))
+    v.as_i64().and_then(chrono::DateTime::from_timestamp_millis)
 }
 
 /// Parse a CPLAsset (+ its CPLMaster, if looked up) into an [`Asset`].
@@ -86,7 +85,7 @@ pub fn parse_asset(asset: &CkRecord, master: Option<&CkRecord>, size: AssetSize)
 
     let filename = field(master, "filenameEnc")
         .and_then(|v| v.as_str())
-        .and_then(|b64| crate::srp_b64_decode(b64))
+        .and_then(crate::srp_b64_decode)
         .and_then(|bytes| String::from_utf8(bytes).ok())
         .unwrap_or_else(|| asset.record_name.clone());
 

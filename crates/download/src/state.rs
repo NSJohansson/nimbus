@@ -13,7 +13,15 @@ pub fn db_path() -> Result<PathBuf> {
 }
 
 pub struct SyncDb {
-    conn: Connection,
+    /// rusqlite's Connection is Send but not Sync; the mutex makes SyncDb
+    /// shareable across the download tasks.
+    conn: std::sync::Mutex<Connection>,
+}
+
+impl SyncDb {
+    fn conn(&self) -> std::sync::MutexGuard<'_, Connection> {
+        self.conn.lock().unwrap_or_else(|e| e.into_inner())
+    }
 }
 
 impl SyncDb {
@@ -60,7 +68,9 @@ impl SyncDb {
                 let _ = std::fs::set_permissions(path, perms);
             }
         }
-        Ok(Self { conn })
+        Ok(Self {
+            conn: std::sync::Mutex::new(conn),
+        })
     }
 
     /// Dedupe rule: skip when the record name is recorded (exact), or the
@@ -68,7 +78,8 @@ impl SyncDb {
     /// still exist on disk, otherwise the asset is re-downloaded.
     pub fn already_synced(&self, asset: &crate::DownloadItem) -> Result<Option<PathBuf>> {
         let size = i64::try_from(asset.size).context("asset size too large for sqlite")?;
-        let mut stmt = self.conn.prepare(
+        let guard = self.conn();
+        let mut stmt = guard.prepare(
             "SELECT path FROM synced WHERE record_name = ?1
              UNION ALL
              SELECT path FROM synced WHERE filename = ?2 AND size = ?3 AND hash = ?4 AND hash != ''",
@@ -90,7 +101,7 @@ impl SyncDb {
         path: &Path,
         hash: &str,
     ) -> Result<()> {
-        self.conn.execute(
+        self.conn().execute(
             "INSERT OR REPLACE INTO synced
              (record_name, filename, hash, size, path, downloaded_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
@@ -108,14 +119,13 @@ impl SyncDb {
 
     /// Stored CloudKit sync cursor for incremental runs (M4).
     pub fn cursor(&self) -> Result<Option<String>> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT cursor FROM sync_cursor WHERE id = 0")?;
+        let guard = self.conn();
+        let mut stmt = guard.prepare("SELECT cursor FROM sync_cursor WHERE id = 0")?;
         Ok(stmt.query_row([], |row| row.get(0)).optional()?)
     }
 
     pub fn set_cursor(&self, cursor: &str) -> Result<()> {
-        self.conn.execute(
+        self.conn().execute(
             "INSERT OR REPLACE INTO sync_cursor (id, cursor, updated_at) VALUES (0, ?1, ?2)",
             params![cursor, chrono::Utc::now().to_rfc3339()],
         )?;
@@ -124,9 +134,8 @@ impl SyncDb {
 
     /// Whether the initial full-library baseline has been synced.
     pub fn baseline_done(&self) -> Result<bool> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT value FROM meta WHERE key = 'baseline_done'")?;
+        let guard = self.conn();
+        let mut stmt = guard.prepare("SELECT value FROM meta WHERE key = 'baseline_done'")?;
         Ok(stmt
             .query_row([], |row| row.get::<_, String>(0))
             .optional()?
@@ -135,7 +144,7 @@ impl SyncDb {
     }
 
     pub fn set_baseline_done(&self) -> Result<()> {
-        self.conn.execute(
+        self.conn().execute(
             "INSERT OR REPLACE INTO meta (key, value) VALUES ('baseline_done', '1')",
             [],
         )?;
@@ -144,7 +153,7 @@ impl SyncDb {
 
     pub fn count(&self) -> Result<i64> {
         Ok(self
-            .conn
+            .conn()
             .query_row("SELECT COUNT(*) FROM synced", [], |row| row.get(0))?)
     }
 
@@ -164,7 +173,7 @@ impl SyncDb {
             .collect::<Vec<_>>()
             .join(" OR ");
         let params: Vec<String> = parts.iter().map(|e| format!("%.{e}")).collect();
-        Ok(self.conn.query_row(
+        Ok(self.conn().query_row(
             &format!("SELECT COUNT(*) FROM synced WHERE {pat}"),
             rusqlite::params_from_iter(params.iter()),
             |row| row.get(0),
@@ -174,7 +183,7 @@ impl SyncDb {
     /// Count synced photo/video files (by storage path, not extension),
     /// excluding Live Photo sidecars (record_name ends in "-live").
     pub fn count_media(&self) -> Result<i64> {
-        Ok(self.conn.query_row(
+        Ok(self.conn().query_row(
             "SELECT COUNT(*) FROM synced
              WHERE (path LIKE '%/Pictures/iCloud/%' OR path LIKE '%/Videos/iCloud/%')
                AND record_name NOT LIKE '%-live'",
@@ -185,14 +194,15 @@ impl SyncDb {
 
     /// Arbitrary meta value (e.g. the Apple ID stored at login).
     pub fn meta(&self, key: &str) -> Result<Option<String>> {
-        let mut stmt = self.conn.prepare("SELECT value FROM meta WHERE key = ?1")?;
+        let guard = self.conn();
+        let mut stmt = guard.prepare("SELECT value FROM meta WHERE key = ?1")?;
         Ok(stmt
             .query_row([key], |row| row.get::<_, String>(0))
             .optional()?)
     }
 
     pub fn set_meta(&self, key: &str, value: &str) -> Result<()> {
-        self.conn.execute(
+        self.conn().execute(
             "INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?2)",
             params![key, value],
         )?;
@@ -201,7 +211,8 @@ impl SyncDb {
 
     /// Per-category sync toggle (photos/videos/documents), default enabled.
     pub fn category_enabled(&self, cat: &str) -> Result<bool> {
-        let mut stmt = self.conn.prepare("SELECT value FROM meta WHERE key = ?1")?;
+        let guard = self.conn();
+        let mut stmt = guard.prepare("SELECT value FROM meta WHERE key = ?1")?;
         Ok(stmt
             .query_row([format!("sync_{cat}")], |row| row.get::<_, String>(0))
             .optional()?
@@ -210,7 +221,7 @@ impl SyncDb {
     }
 
     pub fn set_category(&self, cat: &str, enabled: bool) -> Result<()> {
-        self.conn.execute(
+        self.conn().execute(
             "INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?2)",
             params![format!("sync_{cat}"), if enabled { "1" } else { "0" }],
         )?;
