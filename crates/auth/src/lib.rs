@@ -104,6 +104,10 @@ pub enum AuthError {
 #[derive(Clone, Serialize, Deserialize)]
 pub struct Session {
     pub dsid: String,
+    /// Apple ID this session belongs to; persisted so `auth refresh` works
+    /// without ICLOUD_APPLE_ID (a child process can't export to your shell).
+    #[serde(default)]
+    pub apple_id: Option<String>,
     /// From the `X-Apple-Session-Token` header; used as `dsWebAuthToken`.
     pub session_token: String,
     /// From `X-Apple-TwoSV-Trust-Token`; sent as `trustToken` / `trustTokens`.
@@ -125,6 +129,7 @@ impl std::fmt::Debug for Session {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Session")
             .field("dsid", &self.dsid)
+            .field("apple_id", &self.apple_id)
             .field("session_token", &"<redacted>")
             .field("trust_token", &self.trust_token.as_ref().map(|_| "<redacted>"))
             .field("cookies", &format!("<{} cookies>", self.cookies.len()))
@@ -704,6 +709,7 @@ async fn finish_account_login(
         .map(|s| s.to_string());
     Ok(Session {
         dsid,
+        apple_id: None, // set by the caller (CLI) after login
         session_token: session_token.to_string(),
         trust_token,
         account_country,

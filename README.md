@@ -56,8 +56,10 @@ nimbus auth login                            # enter password, then the 2FA code
 
 The session is stored at `~/.local/state/nimbus/session.json` (mode 0600) and
 reused automatically; only re-login when Apple expires it (the CLI tells you).
-`ICLOUD_PASSWORD` may be set instead of the prompt (equivalent to storing the
-password in cleartext).
+The Apple ID is persisted inside the session, so `auth refresh` works without
+`ICLOUD_APPLE_ID` (a subprocess can't export into your shell — set it once in
+`~/.bashrc`, or per-command). `ICLOUD_PASSWORD` may be set instead of the
+prompt (equivalent to storing the password in cleartext).
 
 ### 3. Install the systemd timer (sync every 3 h)
 

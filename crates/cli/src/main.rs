@@ -106,15 +106,16 @@ async fn main() -> Result<()> {
     match cli.command {
         Commands::Auth { action } => match action {
             AuthCommands::Login => {
+                let apple_id = apple_id()?;
                 let password = match std::env::var("ICLOUD_PASSWORD") {
                     Ok(p) => p,
                     Err(_) => rpassword::prompt_password("iCloud password: ")?,
                 };
                 let client = nimbus_auth::AuthClient::new(
                     http_client(std::time::Duration::from_secs(60))?,
-                    apple_id()?,
+                    apple_id.clone(),
                 );
-                let session = match client.begin_login(&password).await? {
+                let mut session = match client.begin_login(&password).await? {
                     nimbus_auth::LoginStep::Done(s) => s,
                     nimbus_auth::LoginStep::TwoFactorRequired(pending) => {
                         let pending = pending.request_device_code().await?;
@@ -123,14 +124,23 @@ async fn main() -> Result<()> {
                         pending.submit_2fa(&code).await?
                     }
                 };
+                // Persist the Apple ID so later `auth refresh` doesn't need the env var.
+                session.apple_id = Some(apple_id);
                 nimbus_auth::save_session(&session)?;
                 println!("logged in; session stored at {:?}", nimbus_auth::session_path()?);
             }
             AuthCommands::Refresh => {
                 let session = nimbus_auth::load_session()?.context("no stored session; run `auth login` first")?;
+                // A subprocess can't export ICLOUD_APPLE_ID into your shell,
+                // so fall back to the Apple ID stored in the session.
+                let apple_id = cli
+                    .apple_id
+                    .clone()
+                    .or_else(|| session.apple_id.clone())
+                    .context("Apple ID required: pass --apple-id, set ICLOUD_APPLE_ID, or re-run `auth login`")?;
                 let client = nimbus_auth::AuthClient::new(
                     http_client(std::time::Duration::from_secs(60))?,
-                    apple_id()?,
+                    apple_id,
                 );
                 let session = client.resume(&session).await?;
                 nimbus_auth::save_session(&session)?;
