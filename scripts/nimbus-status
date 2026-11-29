@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Print iCloud sync status as one JSON line for the Omarchy bar widget.
+set -u
+STATE_DIR="$HOME/.local/state/nimbus"
+DB="$STATE_DIR/sync.db"
+LAST="$STATE_DIR/last-run.json"
+
+count=0
+photos=0; videos=0; documents=0
+if [ -f "$DB" ]; then
+  count=$(sqlite3 "$DB" "SELECT COUNT(*) FROM synced" 2>/dev/null || echo 0)
+  photos=$(sqlite3 "$DB" "SELECT COUNT(*) FROM synced WHERE path LIKE '%/Pictures/iCloud/%'" 2>/dev/null || echo 0)
+  videos=$(sqlite3 "$DB" "SELECT COUNT(*) FROM synced WHERE path LIKE '%/Videos/iCloud/%'" 2>/dev/null || echo 0)
+  documents=$(sqlite3 "$DB" "SELECT COUNT(*) FROM synced WHERE path LIKE '%/Documents/iCloud/%'" 2>/dev/null || echo 0)
+  documents=$(( count - photos - videos ))
+  [ "$documents" -lt 0 ] && documents=0
+fi
+
+# per-category toggles from meta
+cat_enabled() {
+  local v=$(sqlite3 "$DB" "SELECT value FROM meta WHERE key='sync_$1'" 2>/dev/null || echo 1)
+  [ "$v" = "0" ] && echo false || echo true
+}
+en_photos=$(cat_enabled photos); en_videos=$(cat_enabled videos); en_documents=$(cat_enabled documents)
+
+# Timer state: next scheduled run + whether a sync is active right now.
+next_sync="not scheduled"
+running=false
+if command -v systemctl >/dev/null 2>&1; then
+  state=$(systemctl --user show nimbus.service -p ActiveState --value 2>/dev/null || echo inactive)
+  if [ "$state" = "active" ] || [ "$state" = "activating" ]; then
+    running=true
+  fi
+  next_col=$(systemctl --user list-timers nimbus.timer --no-legend --no-pager 2>/dev/null | awk '{print $1, $2, $3}')
+  if [ -n "$next_col" ] && [ "$next_col" != "- -" ]; then
+    next_sync=$(date -d "$next_col" "+%b %-d %H:%M:%S" 2>/dev/null || echo "$next_col")
+  elif [ "$running" = "true" ]; then
+    next_sync="after current run (+3h)"
+  fi
+fi
+
+last_time="never"
+last_ok=true
+last_err=""
+if [ -f "$LAST" ]; then
+  raw_time=$(jq -r '.time // "never"' "$LAST" 2>/dev/null || echo never)
+  last_ok=$(jq -r '.ok // true' "$LAST" 2>/dev/null || echo true)
+  last_err=$(jq -r '.error // ""' "$LAST" 2>/dev/null || echo "")
+  # Match the timer's "Sat 2026-11-28 19:28:01" format.
+  if [ "$raw_time" != "never" ]; then
+    last_time=$(date -d "$raw_time" "+%b %-d %H:%M:%S" 2>/dev/null || echo "$raw_time")
+  else
+    last_time="never"
+  fi
+fi
+
+cloud_icon=$(printf '\uf0c2')  # nf-fa-cloud glyph
+if [ "$last_ok" = "true" ]; then
+  cls="ok"
+  icon="$cloud_icon"
+  text="iCloud"
+else
+  cls="error"
+  icon="$cloud_icon"
+  text="iCloud!"
+fi
+
+jq -n --arg icon "$icon" --arg text "$text" --arg cls "$cls" \
+  --arg time "$last_time" --argjson ok "$last_ok" --arg err "$last_err" \
+  --argjson count "$count" --arg next "$next_sync" --argjson running "$running" \
+  --argjson photos "$photos" --argjson videos "$videos" --argjson documents "$documents" \
+  --argjson en_photos "$en_photos" --argjson en_videos "$en_videos" --argjson en_documents "$en_documents" \
+  '{icon: $icon, text: $text, class: $cls, lastTime: $time, ok: $ok, error: $err, count: $count, nextSync: $next, running: $running, photos: $photos, videos: $videos, documents: $documents, enPhotos: $en_photos, enVideos: $en_videos, enDocuments: $en_documents}'

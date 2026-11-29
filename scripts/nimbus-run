@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Wrapper for the systemd timer: run the sync, then record the outcome in
+# last-run.json so the Omarchy bar widget can show status / last error.
+set -u
+# The sync log can contain signed download URLs (bearer credentials) — keep
+# every file in the state dir owner-only.
+umask 077
+STATE_DIR="$HOME/.local/state/nimbus"
+mkdir -p "$STATE_DIR"
+LOG="$STATE_DIR/last-run.log"
+
+start=$(date -Iseconds)
+if "$HOME/.local/bin/nimbus" sync >>"$LOG" 2>&1; then
+  ok=true; err=""
+else
+  ok=false; err="exit $? — see $LOG"
+fi
+end=$(date -Iseconds)
+
+tmp=$(mktemp)
+jq -n --arg start "$start" --arg end "$end" --argjson ok "$ok" --arg err "$err" \
+  '{time: $end, started: $start, ok: $ok, error: $err}' > "$tmp"
+mv "$tmp" "$STATE_DIR/last-run.json"
+
+# Notify on failure (Hyprland dunst), and on success only if anything changed.
+if [ "$ok" = "false" ]; then
+  notify-send "iCloud sync failed" "$err" -u critical 2>/dev/null || true
+fi
+exit 0
