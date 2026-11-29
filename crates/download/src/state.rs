@@ -160,6 +160,18 @@ impl SyncDb {
             )?)
     }
 
+    /// Count synced photo/video files (by storage path, not extension),
+    /// excluding Live Photo sidecars (record_name ends in "-live").
+    pub fn count_media(&self) -> Result<i64> {
+        Ok(self.conn.query_row(
+            "SELECT COUNT(*) FROM synced
+             WHERE (path LIKE '%/Pictures/iCloud/%' OR path LIKE '%/Videos/iCloud/%')
+               AND record_name NOT LIKE '%-live'",
+            [],
+            |row| row.get(0),
+        )?)
+    }
+
     /// Per-category sync toggle (photos/videos/documents), default enabled.
     pub fn category_enabled(&self, cat: &str) -> Result<bool> {
         let mut stmt = self

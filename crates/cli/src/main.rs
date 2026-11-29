@@ -192,6 +192,18 @@ async fn main() -> Result<()> {
                 }
                 all
             } else {
+                // Safety net: the changes feed can silently miss additions
+                // (e.g. records consumed while a bug dropped them, or feed
+                // quirks). If the index holds more assets than we have synced
+                // locally, fall back to a full listing.
+                let media_synced = db.count_media()?;
+                let index_total = client.count_assets().await.unwrap_or(0);
+                if index_total > media_synced as u64 {
+                    eprintln!(
+                        "index has {index_total} assets but only {media_synced} synced locally; falling back to full listing"
+                    );
+                    client.list_all_assets().await?
+                } else {
                 match &cursor {
                     Some(c) => match client.changes_since(Some(c)).await {
                         Ok((recs, token)) => {
@@ -212,6 +224,7 @@ async fn main() -> Result<()> {
                         Err(e) => return Err(e),
                     },
                     None => client.list_all_assets().await?,
+                }
                 }
             };
 
