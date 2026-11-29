@@ -106,7 +106,21 @@ async fn main() -> Result<()> {
     match cli.command {
         Commands::Auth { action } => match action {
             AuthCommands::Login => {
-                let apple_id = apple_id()?;
+                // Prompt when not given via --apple-id / ICLOUD_APPLE_ID.
+                let apple_id = match apple_id() {
+                    Ok(id) => id,
+                    Err(_) => {
+                        let mut line = String::new();
+                        eprint!("iCloud Apple ID: ");
+                        std::io::Write::flush(&mut std::io::stdout())?;
+                        std::io::stdin().read_line(&mut line)?;
+                        let id = line.trim().to_string();
+                        if id.is_empty() {
+                            anyhow::bail!("Apple ID required");
+                        }
+                        id
+                    }
+                };
                 let password = match std::env::var("ICLOUD_PASSWORD") {
                     Ok(p) => p,
                     Err(_) => rpassword::prompt_password("iCloud password: ")?,

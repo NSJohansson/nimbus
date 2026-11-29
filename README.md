@@ -50,16 +50,16 @@ install -Dm755 target/release/nimbus ~/.local/bin/nimbus
 ### 2. First login (one-time, interactive)
 
 ```sh
-export ICLOUD_APPLE_ID=you@icloud.com        # or pass --apple-id each time
-nimbus auth login                            # enter password, then the 2FA code
+nimbus auth login        # you'll be asked for Apple ID, password, then the 2FA code
 ```
 
-The session is stored at `~/.local/state/nimbus/session.json` (mode 0600) and
-reused automatically; only re-login when Apple expires it (the CLI tells you).
-The Apple ID is persisted inside the session, so `auth refresh` works without
-`ICLOUD_APPLE_ID` (a subprocess can't export into your shell — set it once in
-`~/.bashrc`, or per-command). `ICLOUD_PASSWORD` may be set instead of the
-prompt (equivalent to storing the password in cleartext).
+The Apple ID can also be given non-interactively via `--apple-id` or
+`ICLOUD_APPLE_ID` (e.g. in the systemd unit). The session is stored at
+`~/.local/state/nimbus/session.json` (mode 0600) with the Apple ID inside, and
+is reused automatically — `sync` and `auth refresh` never ask for it again;
+only re-login when Apple expires the session (the CLI tells you).
+`ICLOUD_PASSWORD` may be set instead of the password prompt (equivalent to
+storing the password in cleartext).
 
 ### 3. Install the systemd timer (sync every 3 h)
 
