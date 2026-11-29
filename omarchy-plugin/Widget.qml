@@ -132,7 +132,7 @@ Panel {
           }
           Text {
             textFormat: Text.PlainText
-            text: root.running ? "SYNCING NOW\\u2026" : (root.errorState ? "LAST SYNC FAILED" : "SYNCED")
+            text: root.running ? "SYNCING NOW\u2026" : (root.errorState ? "LAST SYNC FAILED" : "SYNCED")
             color: root.errorState ? root.bar.urgent : Qt.darker(root.bar.foreground, 1.4)
             font.family: root.bar.fontFamily
             font.pixelSize: Style.font.caption
