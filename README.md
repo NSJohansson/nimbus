@@ -101,6 +101,8 @@ folder shortcuts and a "Sync now" button. The widget shells out to
 `nimbus-status`, `systemctl --user start nimbus.service` and `xdg-open` —
 if the CLI is not installed it shows an error state instead of crashing.
 
+![Nimbus bar widget panel](omarchy-plugin/preview.png)
+
 ## Usage
 
 ```sh
