@@ -4,6 +4,7 @@ members = ["crates/auth", "crates/photos", "crates/download", "crates/drive", "c
 
 [workspace.package]
 edition = "2021"
+version = "1.0.0"
 license = "MIT"
 
 [workspace.dependencies]

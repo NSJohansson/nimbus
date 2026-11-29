@@ -20,3 +20,28 @@ jobs:
       - run: cargo clippy --workspace -- -D warnings
       - run: cargo test --workspace
       - run: cargo build --release --workspace
+
+  # On merge to main: publish a GitHub release tagged v<version> with the binary.
+  release:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo build --release --workspace
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(awk -F'"' '/^version = /{print $2; exit}' Cargo.toml)
+          TAG="v${VERSION}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "release $TAG already exists; uploading asset only"
+            gh release upload "$TAG" target/release/nimbus#nimbus-linux-x86_64 --clobber
+          else
+            gh release create "$TAG" --title "$TAG" --generate-notes \
+              target/release/nimbus#nimbus-linux-x86_64
+          fi
