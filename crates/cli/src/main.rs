@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! nimbus — sync your iCloud Photo Library into Omarchy.
+//! nimbus — sync your iCloud Photos, Videos and Drive documents into Omarchy.
 //!
 //! Subcommands: `sync`, `list`, `auth login`, `status`.
 
@@ -12,7 +12,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 #[command(
     name = "nimbus",
     version,
-    about = "Sync your iCloud Photo Library into ~/Pictures/iCloud and ~/Videos/iCloud"
+    about = "Sync iCloud Photos, Videos and Drive documents into ~/Pictures/iCloud, ~/Videos/iCloud and ~/Documents/iCloud"
 )]
 struct Cli {
     /// Apple ID (iCloud email). Falls back to $ICLOUD_APPLE_ID.

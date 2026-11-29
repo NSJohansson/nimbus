@@ -3,7 +3,7 @@ name = "nimbus"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
-description = "Sync your iCloud Photo Library into Omarchy (Arch + Hyprland)"
+description = "Sync iCloud Photos, Videos and Drive documents into Omarchy (Arch + Hyprland)"
 
 [[bin]]
 name = "nimbus"

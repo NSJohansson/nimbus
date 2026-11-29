@@ -1,5 +1,5 @@
 [Unit]
-Description=Sync iCloud Photo Library into ~/Pictures/iCloud and ~/Videos/iCloud
+Description=Nimbus: sync iCloud Photos/Videos/Drive into ~/Pictures, ~/Videos and ~/Documents
 After=network-online.target
 Wants=network-online.target
 
