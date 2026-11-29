@@ -38,8 +38,9 @@ pub enum DownloadError {
 }
 
 /// File extensions classified as documents (used by the category toggles).
-pub const DOCUMENT_EXTENSIONS: [&str; 10] =
-    ["pdf", "doc", "docx", "pages", "txt", "xls", "xlsx", "ppt", "key", "numbers"];
+pub const DOCUMENT_EXTENSIONS: [&str; 10] = [
+    "pdf", "doc", "docx", "pages", "txt", "xls", "xlsx", "ppt", "key", "numbers",
+];
 
 /// Where synced media lands.
 #[derive(Debug, Clone)]
@@ -112,7 +113,11 @@ impl Downloader {
         self.db.set_baseline_done()
     }
 
-    pub fn new(http: std::sync::Arc<dyn nimbus_auth::http::Http>, db: SyncDb, paths: LibraryPaths) -> Self {
+    pub fn new(
+        http: std::sync::Arc<dyn nimbus_auth::http::Http>,
+        db: SyncDb,
+        paths: LibraryPaths,
+    ) -> Self {
         Self::with_concurrency(http, db, paths, 6)
     }
 
@@ -151,11 +156,7 @@ impl Downloader {
 
     /// Download an asset to an explicit destination (used for Drive
     /// documents, which keep their folder structure instead of YYYY/MM).
-    pub async fn fetch_at(
-        &self,
-        item: &DownloadItem,
-        dest_dir: &Path,
-    ) -> Result<PathBuf> {
+    pub async fn fetch_at(&self, item: &DownloadItem, dest_dir: &Path) -> Result<PathBuf> {
         if let Some(path) = self.db.already_synced(item)? {
             return Ok(path);
         }
@@ -247,11 +248,7 @@ impl Downloader {
     /// Large originals come over one ranged stream — Apple doesn't support
     /// multi-connection segmented download per file.
     /// Errors never contain the signed URL (bearer credential).
-    async fn try_download(
-        &self,
-        asset: &DownloadItem,
-        dest: &Path,
-    ) -> Result<(PathBuf, u64)> {
+    async fn try_download(&self, asset: &DownloadItem, dest: &Path) -> Result<(PathBuf, u64)> {
         let resp = self
             .http
             .get(asset.url.as_str())
@@ -262,10 +259,7 @@ impl Downloader {
         let status = resp.status();
         if !status.is_success() {
             // 4xx other than 408/429 is permanent — don't waste retries.
-            if status.is_client_error()
-                && status.as_u16() != 408
-                && status.as_u16() != 429
-            {
+            if status.is_client_error() && status.as_u16() != 408 && status.as_u16() != 429 {
                 return Err(DownloadError::PermanentHttp {
                     filename: asset.filename.clone(),
                     status: status.as_u16(),
@@ -277,7 +271,9 @@ impl Downloader {
         static COUNTER: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let tmp = dest.with_file_name(format!(
             "{}.{}.{}.part",
-            dest.file_name().map(|n| n.to_string_lossy()).unwrap_or_default(),
+            dest.file_name()
+                .map(|n| n.to_string_lossy())
+                .unwrap_or_default(),
             std::process::id(),
             COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
         ));
@@ -318,7 +314,10 @@ async fn unique_dest(dest: PathBuf) -> PathBuf {
     if !dest.exists() {
         return dest;
     }
-    let stem = dest.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let stem = dest
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let ext = dest.extension().map(|e| e.to_string_lossy().into_owned());
     for i in 2..1000u32 {
         let name = match &ext {
@@ -340,11 +339,16 @@ pub async fn sweep_stale_parts(paths: &LibraryPaths) {
     }
 }
 
-fn sweep_dir<'a>(root: &'a Path, max_age: std::time::Duration) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
+fn sweep_dir<'a>(
+    root: &'a Path,
+    max_age: std::time::Duration,
+) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
     Box::pin(async move {
         let mut stack = vec![root.to_path_buf()];
         while let Some(dir) = stack.pop() {
-            let Ok(rd) = tokio::fs::read_dir(&dir).await else { continue };
+            let Ok(rd) = tokio::fs::read_dir(&dir).await else {
+                continue;
+            };
             let mut entries = rd;
             while let Ok(Some(e)) = entries.next_entry().await {
                 let path = e.path();
@@ -369,10 +373,12 @@ fn sweep_dir<'a>(root: &'a Path, max_age: std::time::Duration) -> std::pin::Pin<
 fn safe_join(dir: &Path, name: &str) -> Result<PathBuf> {
     let clean = nimbus_auth::sanitize_filename(name);
     // Reject anything that could escape `dir` (absolute path or `..`).
-    if Path::new(&clean)
-        .components()
-        .any(|c| matches!(c, std::path::Component::ParentDir | std::path::Component::RootDir))
-    {
+    if Path::new(&clean).components().any(|c| {
+        matches!(
+            c,
+            std::path::Component::ParentDir | std::path::Component::RootDir
+        )
+    }) {
         bail!("unsafe filename rejected: {name:?}");
     }
     Ok(dir.join(&clean))
@@ -441,7 +447,12 @@ mod tests {
             videos: root.join("Videos/iCloud"),
             documents: root.join("Documents/iCloud"),
         };
-        Downloader::with_concurrency(nimbus_auth::http::shared(reqwest::Client::new()), db, paths, 2)
+        Downloader::with_concurrency(
+            nimbus_auth::http::shared(reqwest::Client::new()),
+            db,
+            paths,
+            2,
+        )
     }
 
     #[tokio::test]
@@ -452,7 +463,11 @@ mod tests {
 
         let asset = test_asset(url);
         let path = dl.fetch(&asset).await.unwrap();
-        assert!(path.ends_with("2023/11/IMG_0001.HEIC"), "{}", path.display());
+        assert!(
+            path.ends_with("2023/11/IMG_0001.HEIC"),
+            "{}",
+            path.display()
+        );
         assert_eq!(std::fs::read(&path).unwrap(), BODY);
 
         // Second run: dedupe hits and returns the stored path without a

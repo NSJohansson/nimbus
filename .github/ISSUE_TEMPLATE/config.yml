@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Omarchy marketplace / docs
+    url: https://omarchy.org
+    about: General Omarchy questions (not nimbus bugs)

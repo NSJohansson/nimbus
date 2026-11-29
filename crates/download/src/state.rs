@@ -108,7 +108,9 @@ impl SyncDb {
 
     /// Stored CloudKit sync cursor for incremental runs (M4).
     pub fn cursor(&self) -> Result<Option<String>> {
-        let mut stmt = self.conn.prepare("SELECT cursor FROM sync_cursor WHERE id = 0")?;
+        let mut stmt = self
+            .conn
+            .prepare("SELECT cursor FROM sync_cursor WHERE id = 0")?;
         Ok(stmt.query_row([], |row| row.get(0)).optional()?)
     }
 
@@ -148,19 +150,25 @@ impl SyncDb {
 
     /// Count synced files whose extension matches `exts` (comma-separated, no dot).
     pub fn count_ext(&self, exts: &str) -> Result<i64> {
-        let parts: Vec<&str> = exts.split(',').map(|e| e.trim()).filter(|e| !e.is_empty()).collect();
+        let parts: Vec<&str> = exts
+            .split(',')
+            .map(|e| e.trim())
+            .filter(|e| !e.is_empty())
+            .collect();
         if parts.is_empty() {
             return Ok(0);
         }
-        let pat = parts.iter().map(|_| "lower(filename) like ?").collect::<Vec<_>>().join(" OR ");
+        let pat = parts
+            .iter()
+            .map(|_| "lower(filename) like ?")
+            .collect::<Vec<_>>()
+            .join(" OR ");
         let params: Vec<String> = parts.iter().map(|e| format!("%.{e}")).collect();
-        Ok(self
-            .conn
-            .query_row(
-                &format!("SELECT COUNT(*) FROM synced WHERE {pat}"),
-                rusqlite::params_from_iter(params.iter()),
-                |row| row.get(0),
-            )?)
+        Ok(self.conn.query_row(
+            &format!("SELECT COUNT(*) FROM synced WHERE {pat}"),
+            rusqlite::params_from_iter(params.iter()),
+            |row| row.get(0),
+        )?)
     }
 
     /// Count synced photo/video files (by storage path, not extension),
@@ -178,7 +186,9 @@ impl SyncDb {
     /// Arbitrary meta value (e.g. the Apple ID stored at login).
     pub fn meta(&self, key: &str) -> Result<Option<String>> {
         let mut stmt = self.conn.prepare("SELECT value FROM meta WHERE key = ?1")?;
-        Ok(stmt.query_row([key], |row| row.get::<_, String>(0)).optional()?)
+        Ok(stmt
+            .query_row([key], |row| row.get::<_, String>(0))
+            .optional()?)
     }
 
     pub fn set_meta(&self, key: &str, value: &str) -> Result<()> {
@@ -191,9 +201,7 @@ impl SyncDb {
 
     /// Per-category sync toggle (photos/videos/documents), default enabled.
     pub fn category_enabled(&self, cat: &str) -> Result<bool> {
-        let mut stmt = self
-            .conn
-            .prepare("SELECT value FROM meta WHERE key = ?1")?;
+        let mut stmt = self.conn.prepare("SELECT value FROM meta WHERE key = ?1")?;
         Ok(stmt
             .query_row([format!("sync_{cat}")], |row| row.get::<_, String>(0))
             .optional()?

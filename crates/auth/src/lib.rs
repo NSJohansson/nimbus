@@ -20,12 +20,13 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use tracing::debug;
 
-pub mod srp;
 pub mod http;
+pub mod srp;
 
 /// idmsa.apple.com auth endpoints (Apple changes these without notice).
 const SIGNIN_INIT_URL: &str = "https://idmsa.apple.com/appleauth/auth/signin/init";
-const SIGNIN_COMPLETE_URL: &str = "https://idmsa.apple.com/appleauth/auth/signin/complete?isRememberMeEnabled=true";
+const SIGNIN_COMPLETE_URL: &str =
+    "https://idmsa.apple.com/appleauth/auth/signin/complete?isRememberMeEnabled=true";
 const REQUEST_DEVICE_CODE_URL: &str =
     "https://idmsa.apple.com/appleauth/auth/verify/trusteddevice/securitycode";
 const SUBMIT_DEVICE_CODE_URL: &str =
@@ -54,10 +55,7 @@ pub fn icloud_web_headers(req: http::ReqBuilder) -> http::ReqBuilder {
 
 /// Static headers the web client sends to idmsa.apple.com only. `frame_id` is
 /// one random UUID per login flow, used as both frame id and OAuth state.
-fn apply_idmsa_headers(
-    req: http::ReqBuilder,
-    frame_id: &str,
-) -> http::ReqBuilder {
+fn apply_idmsa_headers(req: http::ReqBuilder, frame_id: &str) -> http::ReqBuilder {
     req.header("Origin", "https://idmsa.apple.com")
         .header("Referer", "https://idmsa.apple.com/")
         .header("X-Apple-Widget-Key", CLIENT_ID)
@@ -132,7 +130,10 @@ impl std::fmt::Debug for Session {
             .field("dsid", &self.dsid)
             .field("apple_id", &self.apple_id)
             .field("session_token", &"<redacted>")
-            .field("trust_token", &self.trust_token.as_ref().map(|_| "<redacted>"))
+            .field(
+                "trust_token",
+                &self.trust_token.as_ref().map(|_| "<redacted>"),
+            )
             .field("cookies", &format!("<{} cookies>", self.cookies.len()))
             .field("saved_at", &self.saved_at)
             .finish()
@@ -185,8 +186,8 @@ pub fn load_session() -> Result<Option<Session>> {
             }
         }
     }
-    let raw = std::fs::read_to_string(&path)
-        .map_err(|e| AuthError::BadSessionStore(e.to_string()))?;
+    let raw =
+        std::fs::read_to_string(&path).map_err(|e| AuthError::BadSessionStore(e.to_string()))?;
     let session: Session =
         serde_json::from_str(&raw).map_err(|e| AuthError::BadSessionStore(e.to_string()))?;
     Ok(Some(session))
@@ -208,7 +209,8 @@ pub fn save_session(session: &Session) -> Result<()> {
             opts.write(true).create(true).truncate(true).mode(0o600);
             let mut f = opts.open(&tmp).context("creating session tmp file")?;
             use std::io::Write as _;
-            f.write_all(raw.as_bytes()).context("writing session file")?;
+            f.write_all(raw.as_bytes())
+                .context("writing session file")?;
         }
         #[cfg(not(unix))]
         {
@@ -256,12 +258,16 @@ impl Session {
 
     /// iCloud Drive listing service (drivews).
     pub fn drive_base(&self) -> Option<String> {
-        self.drive_base.clone().or_else(|| self.webservice_url("drivews"))
+        self.drive_base
+            .clone()
+            .or_else(|| self.webservice_url("drivews"))
     }
 
     /// iCloud Drive download service (docws).
     pub fn doc_base(&self) -> Option<String> {
-        self.doc_base.clone().or_else(|| self.webservice_url("docws"))
+        self.doc_base
+            .clone()
+            .or_else(|| self.webservice_url("docws"))
     }
 
     fn webservice_url(&self, key: &str) -> Option<String> {
@@ -427,7 +433,11 @@ impl PendingLogin {
                 .map(|s| s.to_string());
         }
         let body: serde_json::Value = resp.json().await.unwrap_or(serde_json::Value::Null);
-        debug!(status = status.as_u16(), token = session_token.is_some(), "verify securitycode");
+        debug!(
+            status = status.as_u16(),
+            token = session_token.is_some(),
+            "verify securitycode"
+        );
         let valid_409 = status.as_u16() == 409
             && (body["securityCode"]["valid"].as_bool() == Some(true) || session_token.is_some());
         if !(status.as_u16() == 204 || status.is_success() || valid_409) {
@@ -501,10 +511,7 @@ impl AuthClient {
 
     /// Common + idmsa static + echoed headers for an idmsa request.
     fn idmsa_req(&self, req: http::ReqBuilder, echo: &EchoHeaders) -> http::ReqBuilder {
-        echo.apply(apply_idmsa_headers(
-            icloud_web_headers(req),
-            &self.frame_id,
-        ))
+        echo.apply(apply_idmsa_headers(icloud_web_headers(req), &self.frame_id))
     }
 
     /// SRP-6a login. Returns [`LoginStep::TwoFactorRequired`] when Apple asks
@@ -536,13 +543,12 @@ impl AuthClient {
         echo.absorb(&init_resp);
         let init_json: serde_json::Value = init_resp.json().await?;
         let ch = srp::SrpChallenge {
-            salt: srp::base64_decode(
-                init_json["salt"].as_str().context("signin/init: no salt")?,
-            )
-            .context("signin/init: bad salt")?,
+            salt: srp::base64_decode(init_json["salt"].as_str().context("signin/init: no salt")?)
+                .context("signin/init: bad salt")?,
             protocol: init_json["protocol"].as_str().unwrap_or("s2k").to_string(),
             iteration: u32::try_from(init_json["iteration"].as_u64().unwrap_or(0))
-                .context("signin/init: iteration count out of range")? as u32,
+                .context("signin/init: iteration count out of range")?
+                as u32,
             b: srp::base64_decode(init_json["b"].as_str().context("signin/init: no b")?)
                 .context("signin/init: bad b")?,
             c: init_json["c"]
@@ -589,8 +595,10 @@ impl AuthClient {
             cookies = cookies.len(),
             "signin/complete headers"
         );
-        let resp_body: serde_json::Value =
-            complete_resp.json().await.unwrap_or(serde_json::Value::Null);
+        let resp_body: serde_json::Value = complete_resp
+            .json()
+            .await
+            .unwrap_or(serde_json::Value::Null);
 
         match status.as_u16() {
             200 => {
@@ -602,9 +610,14 @@ impl AuthClient {
                     }
                 }
                 let token = session_token.context("signin/complete: no X-Apple-Session-Token")?;
-                let session =
-                    finish_account_login(&self.http, &cookies, &token, trust_token.map(|s| s.to_string()), account_country)
-                        .await?;
+                let session = finish_account_login(
+                    &self.http,
+                    &cookies,
+                    &token,
+                    trust_token.map(|s| s.to_string()),
+                    account_country,
+                )
+                .await?;
                 Ok(LoginStep::Done(session))
             }
             409 => {

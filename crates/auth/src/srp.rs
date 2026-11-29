@@ -19,7 +19,6 @@ use anyhow::Result;
 use num_bigint::BigUint;
 use sha2::{Digest, Sha256};
 
-
 /// 2048-bit SRP group prime — RFC 5054 Appendix A (starts AC6BDB41...),
 /// the group Apple's webSRPClientWorker.js uses. NOT the RFC 3526 DH prime.
 const N_HEX: &str = "ac6bdb41324a9a9bf166de5e1389582faf72b6651987ee07fc3192943db56050a37329cbb4a099ed8193e0757767a13dd52312ab4b03310dcd7f48a9da04fd50e8083969edb767b0cf6095179a163ab3661a05fbd5faaae82918a9962f0b93b855f97993ec975eeaa80d740adbf4ff747359d041d5c33ea71d281e446b14773bca97b43a23fb801676bd207a436c6481f1d2b9078717461a5b9d32e688f87748544523b524b0d57d5ea77a2775d2ecfa032cfbdbf52fb3786160279004e57ae6af874e7303ce53299ccc041c7bc308d82a5698f3a8d0c38271ae35f8e9dbfbb694b5c803d89f7ae435de236d525f54759b65e372fcd68ef20fa7111f9e4aff73";
@@ -86,11 +85,11 @@ fn hex_encode(bytes: &[u8]) -> Vec<u8> {
 
 /// Inputs returned by `/signin/init`.
 pub struct SrpChallenge {
-    pub salt: Vec<u8>,       // base64-decoded
-    pub protocol: String,    // "s2k" | "s2k_fo"
+    pub salt: Vec<u8>,    // base64-decoded
+    pub protocol: String, // "s2k" | "s2k_fo"
     pub iteration: u32,
-    pub b: Vec<u8>,          // base64-decoded, exactly as received
-    pub c: String,           // opaque session id
+    pub b: Vec<u8>, // base64-decoded, exactly as received
+    pub c: String,  // opaque session id
 }
 
 /// Client-side SRP state. `a`/`A` are generated once via [`SrpState::new_a`]
@@ -143,11 +142,7 @@ impl SrpState {
         let k_xor: Vec<u8> = h_n.iter().zip(h_g.iter()).map(|(a, b)| a ^ b).collect();
         let h_i = sha256(&[apple_id.to_lowercase().as_bytes()]);
         let m1 = sha256(&[
-            &k_xor,
-            &h_i,
-            &ch.salt,
-            &a_padded,
-            &ch.b, // B exactly as received (not padded)
+            &k_xor, &h_i, &ch.salt, &a_padded, &ch.b, // B exactly as received (not padded)
             &k_session,
         ]);
         // M2 = H(pad(A) | M1 | K)

@@ -51,7 +51,12 @@ pub struct DriveClient {
 }
 
 impl DriveClient {
-    pub fn new(http: std::sync::Arc<dyn nimbus_auth::http::Http>, drive_base: String, doc_base: String, cookies: &[nimbus_auth::Cookie]) -> Self {
+    pub fn new(
+        http: std::sync::Arc<dyn nimbus_auth::http::Http>,
+        drive_base: String,
+        doc_base: String,
+        cookies: &[nimbus_auth::Cookie],
+    ) -> Self {
         Self {
             http,
             drive_base,
@@ -61,7 +66,8 @@ impl DriveClient {
     }
 
     fn apply(&self, req: nimbus_auth::http::ReqBuilder) -> nimbus_auth::http::ReqBuilder {
-        nimbus_auth::icloud_web_headers(req).header("Accept", "application/json")
+        nimbus_auth::icloud_web_headers(req)
+            .header("Accept", "application/json")
             .header("Content-Type", "application/json")
             .header("Origin", "https://www.icloud.com")
             .header("Cookie", &self.cookie_header)
@@ -71,7 +77,10 @@ impl DriveClient {
     pub async fn list_folder(&self, drivewsid: &str) -> Result<Vec<DriveItem>> {
         let body = serde_json::json!([{ "drivewsid": drivewsid, "partialData": false }]);
         let resp = self
-            .apply(self.http.post(&format!("{}/retrieveItemDetailsInFolders", self.drive_base)))
+            .apply(
+                self.http
+                    .post(&format!("{}/retrieveItemDetailsInFolders", self.drive_base)),
+            )
             .json(&body)
             .send()
             .await?;
@@ -115,7 +124,9 @@ impl DriveClient {
                     "FILE" => {
                         let mut name = nimbus_auth::sanitize_filename(&item.name);
                         if !item.extension.is_empty()
-                            && !name.to_lowercase().ends_with(&format!(".{}", item.extension.to_lowercase()))
+                            && !name
+                                .to_lowercase()
+                                .ends_with(&format!(".{}", item.extension.to_lowercase()))
                         {
                             name = format!("{}.{}", name, item.extension);
                         }

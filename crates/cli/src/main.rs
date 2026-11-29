@@ -3,7 +3,6 @@
 //!
 //! Subcommands: `sync`, `list`, `auth login`, `status`.
 
-
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
 
@@ -56,9 +55,7 @@ enum Commands {
     /// Show sync state: session validity, cursor, downloaded count.
     Status,
     /// Toggle which categories sync downloads (photos | videos | documents).
-    Toggle {
-        category: String,
-    },
+    Toggle { category: String },
 }
 
 #[derive(Subcommand)]
@@ -145,10 +142,14 @@ async fn main() -> Result<()> {
                 // Also record it in sync.db so the status script / bar widget
                 // can show the account without reading the 0600 session file.
                 nimbus_download::SyncDb::open()?.set_meta("apple_id", &apple_id)?;
-                println!("logged in; session stored at {:?}", nimbus_auth::session_path()?);
+                println!(
+                    "logged in; session stored at {:?}",
+                    nimbus_auth::session_path()?
+                );
             }
             AuthCommands::Refresh => {
-                let session = nimbus_auth::load_session()?.context("no stored session; run `auth login` first")?;
+                let session = nimbus_auth::load_session()?
+                    .context("no stored session; run `auth login` first")?;
                 // A subprocess can't export ICLOUD_APPLE_ID into your shell,
                 // so fall back to the Apple ID stored in the session.
                 let apple_id = cli
@@ -176,7 +177,8 @@ async fn main() -> Result<()> {
             let session = require_session().await?;
             let client = sync::photos_client(&session).await?;
             let records = sync::fetch_records(&client, recent).await?;
-            let assets = sync::assets_from_records(&records, nimbus_photos::AssetSize::Original).await?;
+            let assets =
+                sync::assets_from_records(&records, nimbus_photos::AssetSize::Original).await?;
             let shown = match recent {
                 Some(n) => assets.into_iter().take(n as usize).collect(),
                 None => assets,
@@ -240,7 +242,6 @@ async fn main() -> Result<()> {
     Ok(())
 }
 
-
 /// One configured HTTP client for all Apple web endpoints (timeouts are
 /// mandatory — requests must never hang forever).
 fn http_client(timeout: std::time::Duration) -> Result<reqwest::Client> {
@@ -249,7 +250,6 @@ fn http_client(timeout: std::time::Duration) -> Result<reqwest::Client> {
         .timeout(timeout)
         .build()?)
 }
-
 
 /// Exclusive run lock so a manual `sync` can't overlap the timer run (or
 /// itself). Stale locks (holder process dead) are reclaimed.
@@ -279,7 +279,10 @@ pub(crate) fn acquire_run_lock() -> Result<std::fs::File> {
                         continue;
                     }
                 }
-                anyhow::bail!("another nimbus sync is already running (lock: {})", lock_path.display());
+                anyhow::bail!(
+                    "another nimbus sync is already running (lock: {})",
+                    lock_path.display()
+                );
             }
         }
     }

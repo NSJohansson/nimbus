@@ -180,7 +180,10 @@ impl PhotosClient {
             if id["zoneName"].as_str() == Some("PrimarySync") {
                 self.zone = ZoneId {
                     zone_name: "PrimarySync".into(),
-                    zone_type: id["zoneType"].as_str().unwrap_or("REGULAR_CUSTOM_ZONE").into(),
+                    zone_type: id["zoneType"]
+                        .as_str()
+                        .unwrap_or("REGULAR_CUSTOM_ZONE")
+                        .into(),
                     owner_record_name: id["ownerRecordName"].as_str().unwrap_or("").into(),
                 };
                 return Ok(());
@@ -276,13 +279,16 @@ impl PhotosClient {
         let json: serde_json::Value = resp.json().await.unwrap_or(serde_json::Value::Null);
         ensure_ok_status(status, &json)?;
         let records = serde_json::from_value(
-            json.get("records").cloned().unwrap_or(serde_json::Value::Array(vec![])),
+            json.get("records")
+                .cloned()
+                .unwrap_or(serde_json::Value::Array(vec![])),
         )
         .context("parsing records array")?;
-        let continuation = json["continuationMarker"]
-            .as_str()
-            .map(|s| s.to_string());
-        Ok(QueryPage { records, continuation })
+        let continuation = json["continuationMarker"].as_str().map(|s| s.to_string());
+        Ok(QueryPage {
+            records,
+            continuation,
+        })
     }
 
     /// Enumerate all assets, following continuation tokens to completion.
@@ -324,7 +330,10 @@ impl PhotosClient {
                         Err(e) => {
                             range_err = Some(e);
                             if attempt < 3 {
-                                tokio::time::sleep(std::time::Duration::from_secs(2 * attempt as u64)).await;
+                                tokio::time::sleep(std::time::Duration::from_secs(
+                                    2 * attempt as u64,
+                                ))
+                                .await;
                             }
                         }
                     }
@@ -356,7 +365,10 @@ impl PhotosClient {
                 eprintln!("listed {done}/{n_ranges} ranges ({} records)", all.len());
             }
         }
-        eprintln!("listing done: {} records ({failed_ranges} range(s) failed)", all.len());
+        eprintln!(
+            "listing done: {} records ({failed_ranges} range(s) failed)",
+            all.len()
+        );
         if failed_ranges == n_ranges && n_ranges > 0 {
             bail!("all {n_ranges} range queries failed; aborting listing");
         }
@@ -409,7 +421,10 @@ impl PhotosClient {
                 // Keep both CPLAsset and CPLMaster: pairing happens in the
                 // caller via masterRef, and dropping masters here would make
                 // every changed asset unparseable (new uploads silently lost).
-                if !matches!(r["recordType"].as_str(), Some("CPLAsset") | Some("CPLMaster")) {
+                if !matches!(
+                    r["recordType"].as_str(),
+                    Some("CPLAsset") | Some("CPLMaster")
+                ) {
                     continue;
                 }
                 if let Ok(rec) = serde_json::from_value::<records::CkRecord>(r.clone()) {
@@ -554,8 +569,12 @@ mod tests {
         let (recs, token) = client(base).changes_since(Some("tok-old")).await.unwrap();
         // CPLAsset + CPLMaster both kept so the caller can pair them.
         assert_eq!(recs.len(), 2);
-        assert!(recs.iter().any(|r| r.record_name == "a" && r.record_type == "CPLAsset"));
-        assert!(recs.iter().any(|r| r.record_name == "m" && r.record_type == "CPLMaster"));
+        assert!(recs
+            .iter()
+            .any(|r| r.record_name == "a" && r.record_type == "CPLAsset"));
+        assert!(recs
+            .iter()
+            .any(|r| r.record_name == "m" && r.record_type == "CPLMaster"));
         assert_eq!(token.as_deref(), Some("tok-new"));
     }
 

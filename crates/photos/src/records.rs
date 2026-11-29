@@ -176,7 +176,8 @@ mod tests {
 
     fn video_master() -> CkRecord {
         let mut m = master();
-        m.fields.insert("itemType".into(), json!({ "value": "public.movie" }));
+        m.fields
+            .insert("itemType".into(), json!({ "value": "public.movie" }));
         m.fields.remove("resVidCompl");
         m
     }
