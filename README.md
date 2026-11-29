@@ -38,14 +38,20 @@ systemd/        # user service + timer (oneshot every 3h)
 - An Apple ID with iCloud Photos / iCloud Drive enabled
   (Advanced Data Protection must be off — it blocks web access)
 
-### 1. Build and install the CLI
+### 1. Build and install
 
 ```sh
 git clone https://github.com/NSJohansson/nimbus.git
 cd nimbus
-cargo build --release
-install -Dm755 target/release/nimbus ~/.local/bin/nimbus
+./scripts/install.sh                      # CLI + helpers + systemd timer
+./scripts/install.sh --with-widget        # also install the Omarchy bar widget
+./scripts/install.sh --apple-id you@icloud.com   # bake the Apple ID into the unit
 ```
+
+The script builds the release binary and installs everything per-user (no
+sudo): `~/.local/bin/nimbus{,-run,-status}`, the systemd user units and an
+enabled `nimbus.timer`. See the manual steps below if you prefer to do it by
+hand.
 
 ### 2. First login (one-time, interactive)
 
@@ -61,7 +67,7 @@ only re-login when Apple expires the session (the CLI tells you).
 `ICLOUD_PASSWORD` may be set instead of the password prompt (equivalent to
 storing the password in cleartext).
 
-### 3. Install the systemd timer (sync every 3 h)
+### 3. Install the systemd timer (done by install.sh; manual equivalent)
 
 The service runs `~/.local/bin/nimbus-run`, which wraps `nimbus sync` and
 records `~/.local/state/nimbus/last-run.json` + `last-run.log` for the bar
@@ -72,14 +78,15 @@ install -Dm755 scripts/nimbus-run ~/.local/bin/nimbus-run
 install -Dm755 scripts/nimbus-status ~/.local/bin/nimbus-status
 mkdir -p ~/.config/systemd/user
 cp systemd/nimbus.{service,timer} ~/.config/systemd/user/
-# put your Apple ID in the unit (or use a drop-in):
-#   systemctl --user edit nimbus.service   ->  Environment=ICLOUD_APPLE_ID=you@icloud.com
+# optional: bake your Apple ID into the unit
+sed -i 's/^Environment=ICLOUD_APPLE_ID=.*/Environment=ICLOUD_APPLE_ID=you@icloud.com/' \
+  ~/.config/systemd/user/nimbus.service
 systemctl --user daemon-reload
 systemctl --user enable --now nimbus.timer
 systemctl --user list-timers nimbus.timer     # check next scheduled run
 ```
 
-### 4. Omarchy bar widget (optional)
+### 4. Omarchy bar widget (done by `install.sh --with-widget`; manual equivalent)
 
 ```sh
 mkdir -p ~/.config/omarchy/plugins
