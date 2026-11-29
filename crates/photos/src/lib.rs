@@ -73,7 +73,7 @@ impl Default for ZoneId {
 /// Client for the private CloudKit photo database.
 #[derive(Clone)]
 pub struct PhotosClient {
-    http: reqwest::Client,
+    http: std::sync::Arc<dyn nimbus_auth::http::Http>,
     /// Base URL, e.g. "https://p42-ckdatabasews.icloud.com:443" (or http:// for tests).
     pub ck_base: String,
     /// CloudKit container for iCloud Photos.
@@ -124,7 +124,7 @@ fn advance(token: &mut Option<String>, more: bool, next: Option<String>) -> Resu
 }
 
 impl PhotosClient {
-    pub fn new(http: reqwest::Client, ck_base: String) -> Self {
+    pub fn new(http: std::sync::Arc<dyn nimbus_auth::http::Http>, ck_base: String) -> Self {
         let ck_base = if ck_base.starts_with("http://") || ck_base.starts_with("https://") {
             ck_base
         } else {
@@ -164,7 +164,7 @@ impl PhotosClient {
     /// user's primary library zone (`PrimarySync`).
     pub async fn discover_zone(&mut self) -> Result<()> {
         let resp = self
-            .apply_headers(self.http.post(format!("{}/changes/database", self.base())))
+            .apply_headers(self.http.post(&format!("{}/changes/database", self.base())))
             .json(&serde_json::json!({}))
             .send()
             .await?;
@@ -197,7 +197,7 @@ impl PhotosClient {
         })
     }
 
-    fn apply_headers(&self, req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+    fn apply_headers(&self, req: nimbus_auth::http::ReqBuilder) -> nimbus_auth::http::ReqBuilder {
         // CloudKit rejects requests without an icloud.com Origin ("Missing
         // validate token" otherwise). Headers shared with the other crates.
         let req = nimbus_auth::icloud_web_headers(req);
@@ -221,7 +221,7 @@ impl PhotosClient {
             "resultsLimit": 10,
         });
         let resp = self
-            .apply_headers(self.http.post(self.records_url("query")))
+            .apply_headers(self.http.post(&self.records_url("query")))
             .json(&body)
             .send()
             .await?;
@@ -268,7 +268,7 @@ impl PhotosClient {
             body["continuationMarker"] = serde_json::Value::String(c.to_string());
         }
         let resp = self
-            .apply_headers(self.http.post(self.records_url("query")))
+            .apply_headers(self.http.post(&self.records_url("query")))
             .json(&body)
             .send()
             .await?;
@@ -392,7 +392,7 @@ impl PhotosClient {
             body["syncToken"] = serde_json::Value::String(t.to_string());
         }
         let resp = self
-            .apply_headers(self.http.post(self.records_url("changes")))
+            .apply_headers(self.http.post(&self.records_url("changes")))
             .json(&body)
             .send()
             .await?;
@@ -484,7 +484,7 @@ mod tests {
     }
 
     fn client(base: String) -> PhotosClient {
-        PhotosClient::new(reqwest::Client::new(), base)
+        PhotosClient::new(nimbus_auth::http::shared(reqwest::Client::new()), base)
     }
 
     #[tokio::test]

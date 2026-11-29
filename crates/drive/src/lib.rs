@@ -44,14 +44,14 @@ pub struct DriveFile {
 }
 
 pub struct DriveClient {
-    http: reqwest::Client,
+    http: std::sync::Arc<dyn nimbus_auth::http::Http>,
     pub drive_base: String,
     pub doc_base: String,
     cookie_header: String,
 }
 
 impl DriveClient {
-    pub fn new(http: reqwest::Client, drive_base: String, doc_base: String, cookies: &[nimbus_auth::Cookie]) -> Self {
+    pub fn new(http: std::sync::Arc<dyn nimbus_auth::http::Http>, drive_base: String, doc_base: String, cookies: &[nimbus_auth::Cookie]) -> Self {
         Self {
             http,
             drive_base,
@@ -60,7 +60,7 @@ impl DriveClient {
         }
     }
 
-    fn apply(&self, req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+    fn apply(&self, req: nimbus_auth::http::ReqBuilder) -> nimbus_auth::http::ReqBuilder {
         nimbus_auth::icloud_web_headers(req).header("Accept", "application/json")
             .header("Content-Type", "application/json")
             .header("Origin", "https://www.icloud.com")
@@ -71,7 +71,7 @@ impl DriveClient {
     pub async fn list_folder(&self, drivewsid: &str) -> Result<Vec<DriveItem>> {
         let body = serde_json::json!([{ "drivewsid": drivewsid, "partialData": false }]);
         let resp = self
-            .apply(self.http.post(format!("{}/retrieveItemDetailsInFolders", self.drive_base)))
+            .apply(self.http.post(&format!("{}/retrieveItemDetailsInFolders", self.drive_base)))
             .json(&body)
             .send()
             .await?;
@@ -161,7 +161,7 @@ impl DriveClient {
             query.push(("token", t.clone()));
         }
         let resp = self
-            .apply(self.http.get(format!(
+            .apply(self.http.get(&format!(
                 "{}/ws/{}/download/by_id",
                 self.doc_base, CLOUD_DOCS_ZONE
             )))

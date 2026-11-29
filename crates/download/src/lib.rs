@@ -37,6 +37,10 @@ pub enum DownloadError {
     PermanentHttp { filename: String, status: u16 },
 }
 
+/// File extensions classified as documents (used by the category toggles).
+pub const DOCUMENT_EXTENSIONS: [&str; 10] =
+    ["pdf", "doc", "docx", "pages", "txt", "xls", "xlsx", "ppt", "key", "numbers"];
+
 /// Where synced media lands.
 #[derive(Debug, Clone)]
 pub struct LibraryPaths {
@@ -63,24 +67,57 @@ impl LibraryPaths {
     }
 }
 
+/// A minimal downloadable file, decoupled from the photo-library `Asset` type
+/// (Drive documents and Live Photo sidecars are not photos — they convert into
+/// this instead of fabricating an `Asset`).
+#[derive(Debug, Clone)]
+pub struct DownloadItem {
+    /// Stable record id used for dedupe (recordName / docwsid / "<id>-live").
+    pub id: String,
+    pub filename: String,
+    pub url: String,
+    pub size: u64,
+    pub checksum: String,
+}
+
+impl From<&nimbus_photos::records::Asset> for DownloadItem {
+    fn from(a: &nimbus_photos::records::Asset) -> Self {
+        Self {
+            id: a.record_name.clone(),
+            filename: a.filename.clone(),
+            url: a.download_url.clone(),
+            size: a.size,
+            checksum: a.checksum.clone(),
+        }
+    }
+}
+
 /// Downloader configuration.
 #[derive(Clone)]
 pub struct Downloader {
-    pub http: reqwest::Client,
-    pub db: Arc<SyncDb>,
-    pub paths: LibraryPaths,
+    http: std::sync::Arc<dyn nimbus_auth::http::Http>,
+    db: Arc<SyncDb>,
+    paths: LibraryPaths,
     /// Shared across all fetches — this is what actually caps parallelism.
     sem: Arc<Semaphore>,
     max_retries: u32,
 }
 
 impl Downloader {
-    pub fn new(http: reqwest::Client, db: SyncDb, paths: LibraryPaths) -> Self {
+    /// Accessors so callers don't reach into internals.
+    pub fn category_enabled(&self, cat: &str) -> Result<bool> {
+        self.db.category_enabled(cat)
+    }
+    pub fn set_baseline_done(&self) -> Result<()> {
+        self.db.set_baseline_done()
+    }
+
+    pub fn new(http: std::sync::Arc<dyn nimbus_auth::http::Http>, db: SyncDb, paths: LibraryPaths) -> Self {
         Self::with_concurrency(http, db, paths, 6)
     }
 
     pub fn with_concurrency(
-        http: reqwest::Client,
+        http: std::sync::Arc<dyn nimbus_auth::http::Http>,
         db: SyncDb,
         paths: LibraryPaths,
         concurrency: usize,
@@ -97,7 +134,8 @@ impl Downloader {
     /// Download one asset with retries + backoff, verify the checksum, and
     /// record it in the state DB. Skips when the same record is already synced.
     pub async fn fetch(&self, asset: &nimbus_photos::records::Asset) -> Result<PathBuf> {
-        if let Some(path) = self.db.already_synced(asset)? {
+        let item = DownloadItem::from(asset);
+        if let Some(path) = self.db.already_synced(&item)? {
             info!(file = %asset.filename, "already synced, skipping");
             return Ok(path);
         }
@@ -108,31 +146,31 @@ impl Downloader {
         tokio::fs::create_dir_all(&dir).await?;
         let dest = safe_join(&dir, &asset.filename)?;
         let dest = unique_dest(dest).await;
-        self.fetch_to(asset, &dest, false).await
+        self.fetch_to(&item, &dest, false).await
     }
 
     /// Download an asset to an explicit destination (used for Drive
     /// documents, which keep their folder structure instead of YYYY/MM).
     pub async fn fetch_at(
         &self,
-        asset: &nimbus_photos::records::Asset,
+        item: &DownloadItem,
         dest_dir: &Path,
     ) -> Result<PathBuf> {
-        if let Some(path) = self.db.already_synced(asset)? {
+        if let Some(path) = self.db.already_synced(item)? {
             return Ok(path);
         }
         let _permit = self.sem.acquire().await.map_err(|e| anyhow::anyhow!(e))?;
         tokio::fs::create_dir_all(dest_dir).await?;
-        let dest = safe_join(dest_dir, &asset.filename)?;
+        let dest = safe_join(dest_dir, &item.filename)?;
         let dest = unique_dest(dest).await;
-        self.fetch_to(asset, &dest, true).await
+        self.fetch_to(item, &dest, true).await
     }
 
     /// Shared download core: zero-byte shortcut, retry loop, size verify,
     /// rename into place, record in DB.
     async fn fetch_to(
         &self,
-        asset: &nimbus_photos::records::Asset,
+        asset: &DownloadItem,
         dest: &Path,
         allow_zero_byte: bool,
     ) -> Result<PathBuf> {
@@ -143,7 +181,7 @@ impl Downloader {
         if allow_zero_byte && asset.size == 0 {
             tokio::fs::write(dest, b"").await?;
             self.db
-                .mark_synced(&asset.record_name, asset, dest, &asset.checksum)?;
+                .mark_synced(&asset.id, asset, dest, &asset.checksum)?;
             return Ok(dest.to_path_buf());
         }
         let mut attempt = 0u32;
@@ -172,7 +210,7 @@ impl Downloader {
                         .await
                         .with_context(|| format!("renaming into {}", dest.display()))?;
                     self.db
-                        .mark_synced(&asset.record_name, asset, dest, &asset.checksum)?;
+                        .mark_synced(&asset.id, asset, dest, &asset.checksum)?;
                     return Ok(dest.to_path_buf());
                 }
                 Err(ref e)
@@ -211,12 +249,12 @@ impl Downloader {
     /// Errors never contain the signed URL (bearer credential).
     async fn try_download(
         &self,
-        asset: &nimbus_photos::records::Asset,
+        asset: &DownloadItem,
         dest: &Path,
     ) -> Result<(PathBuf, u64)> {
         let resp = self
             .http
-            .get(&asset.download_url)
+            .get(asset.url.as_str())
             .header("Accept", "*/*")
             .send()
             .await
@@ -403,7 +441,7 @@ mod tests {
             videos: root.join("Videos/iCloud"),
             documents: root.join("Documents/iCloud"),
         };
-        Downloader::with_concurrency(reqwest::Client::new(), db, paths, 2)
+        Downloader::with_concurrency(nimbus_auth::http::shared(reqwest::Client::new()), db, paths, 2)
     }
 
     #[tokio::test]

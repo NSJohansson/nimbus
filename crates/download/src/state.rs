@@ -66,14 +66,14 @@ impl SyncDb {
     /// Dedupe rule: skip when the record name is recorded (exact), or the
     /// same filename + size + hash exists (legacy rows). The stored file must
     /// still exist on disk, otherwise the asset is re-downloaded.
-    pub fn already_synced(&self, asset: &nimbus_photos::records::Asset) -> Result<Option<PathBuf>> {
+    pub fn already_synced(&self, asset: &crate::DownloadItem) -> Result<Option<PathBuf>> {
         let size = i64::try_from(asset.size).context("asset size too large for sqlite")?;
         let mut stmt = self.conn.prepare(
             "SELECT path FROM synced WHERE record_name = ?1
              UNION ALL
              SELECT path FROM synced WHERE filename = ?2 AND size = ?3 AND hash = ?4 AND hash != ''",
         )?;
-        let mut rows = stmt.query(params![asset.record_name, asset.filename, size, asset.checksum])?;
+        let mut rows = stmt.query(params![asset.id, asset.filename, size, asset.checksum])?;
         while let Some(row) = rows.next()? {
             let path: String = row.get(0)?;
             if Path::new(&path).exists() {
@@ -86,7 +86,7 @@ impl SyncDb {
     pub fn mark_synced(
         &self,
         record_name: &str,
-        asset: &nimbus_photos::records::Asset,
+        asset: &crate::DownloadItem,
         path: &Path,
         hash: &str,
     ) -> Result<()> {

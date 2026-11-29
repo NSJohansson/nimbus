@@ -21,6 +21,7 @@ use thiserror::Error;
 use tracing::debug;
 
 pub mod srp;
+pub mod http;
 
 /// idmsa.apple.com auth endpoints (Apple changes these without notice).
 const SIGNIN_INIT_URL: &str = "https://idmsa.apple.com/appleauth/auth/signin/init";
@@ -44,7 +45,7 @@ const CLIENT_INFO: &str = r#"{"U":"Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_
 /// Headers every request to Apple's web endpoints carries (matches the
 /// icloud.com web client). Shared by auth/photos/drive so the headers can't
 /// drift between crates.
-pub fn icloud_web_headers(req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+pub fn icloud_web_headers(req: http::ReqBuilder) -> http::ReqBuilder {
     req.header("Accept", "application/json")
         .header("Content-Type", "application/json")
         .header("Origin", "https://www.icloud.com")
@@ -54,9 +55,9 @@ pub fn icloud_web_headers(req: reqwest::RequestBuilder) -> reqwest::RequestBuild
 /// Static headers the web client sends to idmsa.apple.com only. `frame_id` is
 /// one random UUID per login flow, used as both frame id and OAuth state.
 fn apply_idmsa_headers(
-    req: reqwest::RequestBuilder,
+    req: http::ReqBuilder,
     frame_id: &str,
-) -> reqwest::RequestBuilder {
+) -> http::ReqBuilder {
     req.header("Origin", "https://idmsa.apple.com")
         .header("Referer", "https://idmsa.apple.com/")
         .header("X-Apple-Widget-Key", CLIENT_ID)
@@ -342,7 +343,7 @@ impl EchoHeaders {
         }
     }
 
-    fn apply(&self, req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+    fn apply(&self, req: http::ReqBuilder) -> http::ReqBuilder {
         let mut req = req;
         if let Some(v) = &self.scnt {
             req = req.header("scnt", v);
@@ -365,7 +366,7 @@ pub enum LoginStep {
 
 /// A login paused at the 2FA step; call [`PendingLogin::submit_2fa`].
 pub struct PendingLogin {
-    http: reqwest::Client,
+    http: std::sync::Arc<dyn http::Http>,
     cookies: Vec<Cookie>,
     echo: EchoHeaders,
     frame_id: String,
@@ -374,7 +375,7 @@ pub struct PendingLogin {
 }
 
 impl PendingLogin {
-    fn idmsa_req(&self, req: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+    fn idmsa_req(&self, req: http::ReqBuilder) -> http::ReqBuilder {
         self.echo
             .apply(apply_idmsa_headers(icloud_web_headers(req), &self.frame_id))
     }
@@ -482,7 +483,7 @@ impl PendingLogin {
 
 /// High-level auth client.
 pub struct AuthClient {
-    http: reqwest::Client,
+    http: std::sync::Arc<dyn http::Http>,
     pub apple_id: String,
     /// One random UUID per login flow; sent as X-Apple-Frame-Id/OAuth-State.
     frame_id: String,
@@ -490,7 +491,7 @@ pub struct AuthClient {
 
 impl AuthClient {
     /// `http` should carry timeouts — auth requests must never hang forever.
-    pub fn new(http: reqwest::Client, apple_id: String) -> Self {
+    pub fn new(http: std::sync::Arc<dyn http::Http>, apple_id: String) -> Self {
         Self {
             http,
             apple_id,
@@ -499,7 +500,7 @@ impl AuthClient {
     }
 
     /// Common + idmsa static + echoed headers for an idmsa request.
-    fn idmsa_req(&self, req: reqwest::RequestBuilder, echo: &EchoHeaders) -> reqwest::RequestBuilder {
+    fn idmsa_req(&self, req: http::ReqBuilder, echo: &EchoHeaders) -> http::ReqBuilder {
         echo.apply(apply_idmsa_headers(
             icloud_web_headers(req),
             &self.frame_id,
@@ -662,7 +663,7 @@ impl AuthClient {
 
 /// POST /accountLogin and build a [`Session`] from the response.
 async fn finish_account_login(
-    http: &reqwest::Client,
+    http: &std::sync::Arc<dyn http::Http>,
     cookies: &[Cookie],
     session_token: &str,
     trust_token: Option<String>,
