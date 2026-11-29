@@ -21,6 +21,7 @@ cat_enabled() {
   local v=$(sqlite3 "$DB" "SELECT value FROM meta WHERE key='sync_$1'" 2>/dev/null || echo 1)
   [ "$v" = "0" ] && echo false || echo true
 }
+apple_id=$(sqlite3 "$DB" "SELECT value FROM meta WHERE key='apple_id'" 2>/dev/null || true)
 en_photos=$(cat_enabled photos); en_videos=$(cat_enabled videos); en_documents=$(cat_enabled documents)
 
 # Timer state: next scheduled run + whether a sync is active right now.
@@ -70,4 +71,5 @@ jq -n --arg icon "$icon" --arg text "$text" --arg cls "$cls" \
   --argjson count "$count" --arg next "$next_sync" --argjson running "$running" \
   --argjson photos "$photos" --argjson videos "$videos" --argjson documents "$documents" \
   --argjson en_photos "$en_photos" --argjson en_videos "$en_videos" --argjson en_documents "$en_documents" \
-  '{icon: $icon, text: $text, class: $cls, lastTime: $time, ok: $ok, error: $err, count: $count, nextSync: $next, running: $running, photos: $photos, videos: $videos, documents: $documents, enPhotos: $en_photos, enVideos: $en_videos, enDocuments: $en_documents}'
+  --arg apple_id "$apple_id" \
+  '{icon: $icon, text: $text, class: $cls, lastTime: $time, ok: $ok, error: $err, count: $count, nextSync: $next, running: $running, photos: $photos, videos: $videos, documents: $documents, enPhotos: $en_photos, enVideos: $en_videos, enDocuments: $en_documents, appleId: $apple_id}'

@@ -125,8 +125,11 @@ async fn main() -> Result<()> {
                     }
                 };
                 // Persist the Apple ID so later `auth refresh` doesn't need the env var.
-                session.apple_id = Some(apple_id);
+                session.apple_id = Some(apple_id.clone());
                 nimbus_auth::save_session(&session)?;
+                // Also record it in sync.db so the status script / bar widget
+                // can show the account without reading the 0600 session file.
+                nimbus_download::SyncDb::open()?.set_meta("apple_id", &apple_id)?;
                 println!("logged in; session stored at {:?}", nimbus_auth::session_path()?);
             }
             AuthCommands::Refresh => {

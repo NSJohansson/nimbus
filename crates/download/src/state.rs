@@ -172,6 +172,20 @@ impl SyncDb {
         )?)
     }
 
+    /// Arbitrary meta value (e.g. the Apple ID stored at login).
+    pub fn meta(&self, key: &str) -> Result<Option<String>> {
+        let mut stmt = self.conn.prepare("SELECT value FROM meta WHERE key = ?1")?;
+        Ok(stmt.query_row([key], |row| row.get::<_, String>(0)).optional()?)
+    }
+
+    pub fn set_meta(&self, key: &str, value: &str) -> Result<()> {
+        self.conn.execute(
+            "INSERT OR REPLACE INTO meta (key, value) VALUES (?1, ?2)",
+            params![key, value],
+        )?;
+        Ok(())
+    }
+
     /// Per-category sync toggle (photos/videos/documents), default enabled.
     pub fn category_enabled(&self, cat: &str) -> Result<bool> {
         let mut stmt = self
