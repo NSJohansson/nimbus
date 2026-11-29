@@ -135,15 +135,6 @@ rm -rf ~/.local/state/nimbus                                     # session + sta
 # is left in place — delete manually if you want it gone
 ```
 
-## Milestones
-
-- [x] M1 — Auth: login + 2FA + session refresh, hardened session store
-- [x] M2 — Query: enumerate assets, `list` subcommand
-- [x] M3 — Sync: full download, folder layout, hash verify, resumable state DB
-- [x] M4 — Incremental: changes-only sync (CloudKit sync cursor), timer, notify-send
-- [x] M5 — Live Photo `.mov` sidecars (`IMG_0001_3.mov` next to the photo)
-- [ ] M5b — RAW pairs, XMP/EXIF date setting
-
 ## Pitfalls
 
 - Apple changes these private endpoints without notice — protocol details are
