@@ -1,4 +1,4 @@
-# nimbus
+# Nimbus
 
 A Rust CLI/daemon that syncs your iCloud content into Omarchy (Arch + Hyprland).
 
